@@ -1,6 +1,6 @@
 import { hash, compare } from 'bcrypt';
 import { Request, Response } from 'express';
-import { decode, JsonWebTokenError, JwtPayload, sign } from 'jsonwebtoken';
+import { JwtPayload, sign, verify } from 'jsonwebtoken';
 
 export const getAccessToken = async (userId: string) => {
   const token = sign({ userId }, process.env.JWT_SECRET!, { expiresIn: '1m' });
@@ -43,8 +43,13 @@ export const getCookie = (cookieName: string, cookies: string | undefined) => {
 
 export const getUserIdFromToken = (req: Request) => {
   const token = getCookie('Authorization', req.headers.cookie);
-  const decodedToken = decode(token || '') as JwtPayload;
+  if (!token) return null;
 
-  if (decodedToken && decodedToken.userId) return decodedToken.userId as string;
-  else return null;
+  try {
+    // verify() checks the signature and expiry; decode() would trust a forged token.
+    const payload = verify(token, process.env.JWT_SECRET!, { algorithms: ['HS256'] }) as JwtPayload;
+    return typeof payload.userId === 'string' ? payload.userId : null;
+  } catch {
+    return null;
+  }
 }

@@ -2,6 +2,19 @@ import { NextFunction, Request, Response } from "express";
 import db from "../libs/prisma-client";
 import { getUserIdFromToken } from "../libs/utils";
 
+// Category, color and size ids sent by a client must belong to the store being edited.
+async function refsBelongToStore(
+  storeId: string,
+  refs: { categoryId?: string; colorId?: string; sizeId?: string }
+) {
+  const counts = await Promise.all([
+    refs.categoryId ? db.category.count({ where: { id: refs.categoryId, storeId } }) : 1,
+    refs.colorId ? db.color.count({ where: { id: refs.colorId, storeId } }) : 1,
+    refs.sizeId ? db.size.count({ where: { id: refs.sizeId, storeId } }) : 1,
+  ]);
+  return counts.every((count) => count > 0);
+}
+
 export async function createProductController(req: Request, res: Response, next: NextFunction) {
   try {
     const userId = getUserIdFromToken(req);
@@ -24,6 +37,8 @@ export async function createProductController(req: Request, res: Response, next:
     if (!colorId) return res.status(400).json({ status: 'error', message: 'Color ID is required' });
     if (!sizeId) return res.status(400).json({ status: 'error', message: 'Size ID is required' });
     if (!images || !images.length) return res.status(400).json({ status: 'error', message: 'Images are required' });
+    if (!(await refsBelongToStore(storeId, { categoryId, colorId, sizeId })))
+      return res.status(400).json({ status: 'error', message: 'Category, color or size does not belong to this store' });
 
     const newProduct = await db.product.create({
       data: {
@@ -187,22 +202,29 @@ export async function updateProductController(req: Request, res: Response, next:
     if (!currentProduct)
       return res.status(404).json({ status: 'error', message: 'Product does not exist!' });
 
-    await db.product.update({
-      where: { id: productId },
-      data: {
-        name,
-        price: price || currentProduct.price,
-        categoryId: categoryId || currentProduct.categoryId,
-        colorId: colorId || currentProduct.colorId,
-        sizeId: sizeId || currentProduct.sizeId,
-        isFeatured: isFeatured || currentProduct.isFeatured,
-        isArchived: isArchived || currentProduct.isArchived,
-      },
-    });
+    if (name !== undefined && !String(name).trim())
+      return res.status(400).json({ status: 'error', message: 'Name cannot be empty' });
+    if (images !== undefined && (!Array.isArray(images) || !images.length))
+      return res.status(400).json({ status: 'error', message: 'At least one image is required' });
+    if (!(await refsBelongToStore(storeId, { categoryId, colorId, sizeId })))
+      return res.status(400).json({ status: 'error', message: 'Category, color or size does not belong to this store' });
 
+    // Only fields that were sent change; booleans can now be switched off.
     const updatedProduct = await db.product.update({
       where: { id: productId },
-      data: { images: { createMany: { data: images.map((image: { url: string }) => image) } } },
+      data: {
+        name: name ?? undefined,
+        price: price ?? undefined,
+        categoryId: categoryId ?? undefined,
+        colorId: colorId ?? undefined,
+        sizeId: sizeId ?? undefined,
+        isFeatured: typeof isFeatured === 'boolean' ? isFeatured : undefined,
+        isArchived: typeof isArchived === 'boolean' ? isArchived : undefined,
+        // Replace the image set instead of appending a duplicate on every save
+        images: images
+          ? { deleteMany: {}, createMany: { data: images.map((image: { url: string }) => ({ url: image.url })) } }
+          : undefined,
+      },
     });
 
     return res.status(200).json({

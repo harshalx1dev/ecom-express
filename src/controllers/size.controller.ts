@@ -27,6 +27,9 @@ export async function createSizeController(req: Request, res: Response, next: Ne
     if (!categoryId)
       return res.status(400).json({ status: 'error', message: 'Category is required' });
 
+    if (!(await db.category.count({ where: { id: categoryId, storeId } })))
+      return res.status(400).json({ status: 'error', message: 'Category does not belong to this store' });
+
     const newSize = await db.size.create({
       data: {
         name,
@@ -113,6 +116,9 @@ export async function updateSizeController(req: Request, res: Response, next: Ne
 
     if (!name && !value && !categoryId)
       return res.status(400).json({ status: 'error', message: 'Either name, value, or categoryId is required' });
+
+    if (categoryId && !(await db.category.count({ where: { id: categoryId, storeId } })))
+      return res.status(400).json({ status: 'error', message: 'Category does not belong to this store' });
 
     const updatedSize = await db.size.update({
       where: { id: sizeId },

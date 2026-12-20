@@ -6,8 +6,8 @@ const sizeRouter = Router({ mergeParams: true });
 
 sizeRouter.get('/sizes', getSizesController);
 sizeRouter.get('/sizes/:sizeId', getSizeController);
-sizeRouter.post('/sizes', createSizeController);
-sizeRouter.patch('/sizes/:sizeId', updateSizeController);
-sizeRouter.delete('/sizes/:sizeId', deleteSizeController);
+sizeRouter.post('/sizes', authenticate, createSizeController);
+sizeRouter.patch('/sizes/:sizeId', authenticate, updateSizeController);
+sizeRouter.delete('/sizes/:sizeId', authenticate, deleteSizeController);
 
 export default sizeRouter;

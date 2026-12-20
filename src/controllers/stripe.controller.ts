@@ -97,21 +97,37 @@ export async function stripeCheckoutController(
       return res.status(400).json({ message: "Product IDs are required!" });
     }
 
+    if (!Array.isArray(items) || items.length > 50) {
+      return res.status(400).json({ message: "Invalid items!" });
+    }
+
+    // Validate quantities and merge duplicate product ids
     const quantityMap: Record<string, number> = {};
 
-    const productIds = items.map((item) => {
-      quantityMap[item.productId] = item.quantity;
-      return item.productId;
-    });
+    for (const item of items) {
+      const quantity = Number(item?.quantity);
+      if (typeof item?.productId !== "string" || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
+        return res.status(400).json({ message: "Each item needs a product ID and a quantity from 1 to 99!" });
+      }
+      quantityMap[item.productId] = (quantityMap[item.productId] || 0) + quantity;
+    }
 
+    const productIds = Object.keys(quantityMap);
+
+    // Only products of this store that are not archived can be sold
     const products = await db.product.findMany({
       where: {
         storeId,
+        isArchived: false,
         id: {
           in: productIds,
         },
       },
     });
+
+    if (products.length !== productIds.length) {
+      return res.status(400).json({ message: "Some products are unavailable!" });
+    }
 
     const line_items: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
 

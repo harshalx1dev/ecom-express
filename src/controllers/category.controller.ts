@@ -28,6 +28,10 @@ export async function createCategoryController(req: Request, res: Response, next
       return res.status(400).json({ status: 'error', message: 'Billboard is required' });
     }
 
+    if (!(await db.billboard.count({ where: { id: billboardId, storeId } }))) {
+      return res.status(400).json({ status: 'error', message: 'Billboard does not belong to this store' });
+    }
+
     const newCategory = await db.category.create({
       data: {
         name,
@@ -134,6 +138,10 @@ export async function updateCategoryController(req: Request, res: Response, next
 
     if (!name && !billboardId) {
       return res.status(400).json({ status: 'error', message: 'Either name or billboard id is required' });
+    }
+
+    if (billboardId && !(await db.billboard.count({ where: { id: billboardId, storeId } }))) {
+      return res.status(400).json({ status: 'error', message: 'Billboard does not belong to this store' });
     }
 
     const updatedCategory = await db.category.update({

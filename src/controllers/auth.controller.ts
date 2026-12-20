@@ -8,25 +8,6 @@ interface UserSchema {
   password: string;
 }
 
-export async function usersRouteController(req: Request, res: Response, next: NextFunction) {
-  try {
-    const allUsers = await db.user.findMany({ select: {
-      id: true,
-      name: true,
-      email: true
-    } });
-    
-    return res.status(200).json({
-      status: 'success',
-      message: `${allUsers?.length || 0} users found!`,
-      data: allUsers
-    })
-  } catch (error) {
-    console.error(`[ERROR_GET] [USERS_CONTROLLER]`, error);
-    next(error);
-  }
-}
-
 export async function registerRouteController(req: Request, res: Response, next: NextFunction) {
 
   try {

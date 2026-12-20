@@ -22,6 +22,9 @@ app.use(cors({
   credentials: true
 }))
 
+// Webhooks: Stripe signature checks need the raw body, so mount this BEFORE express.json()
+app.use('/api/webhook', webhookRouter);
+
 // JSON Body Parser
 app.use(express.json());
 
@@ -30,9 +33,6 @@ app.use('/api/auth', authRouter);
 
 // Store Route
 app.use('/api', storeRouter);
-
-// Webhooks
-app.use('/api/webhook', webhookRouter);
 
 // 404 handler for unmatched routes
 app.use((req: Request, res: Response) => {
@@ -45,7 +45,13 @@ app.use((req: Request, res: Response) => {
 
 // Error-handling middleware
 app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
-  return res.status(500).json({ status: 'error', message: 'Internal Server Error!', error: err });
+  // Prisma foreign-key violation: the record is still referenced by others (no onDelete is defined)
+  if ((err as { code?: string }).code === 'P2003') {
+    return res.status(409).json({ status: 'error', message: 'This item is still used by other records. Remove or reassign them first.' });
+  }
+
+  console.error('[UNHANDLED_ERROR]', err);
+  return res.status(500).json({ status: 'error', message: 'Internal Server Error!' });
 });
 
 // Server Listener

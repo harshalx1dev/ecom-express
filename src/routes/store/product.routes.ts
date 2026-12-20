@@ -7,8 +7,8 @@ const productRouter = Router({ mergeParams: true });
 productRouter.get('/products', getProductsController);
 productRouter.get('/products/count', getProductsCountController);
 productRouter.get('/products/:productId', getProductController);
-productRouter.post('/products', createProductController);
-productRouter.patch('/products/:productId', updateProductController);
-productRouter.delete('/products/:productId', deleteProductController);
+productRouter.post('/products', authenticate, createProductController);
+productRouter.patch('/products/:productId', authenticate, updateProductController);
+productRouter.delete('/products/:productId', authenticate, deleteProductController);
 
 export default productRouter;

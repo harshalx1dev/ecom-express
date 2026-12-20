@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { authenticate } from "../../middlewares/auth";
 import {
   createStoreController,
   deleteStoreController,
@@ -31,14 +32,14 @@ storeRouter.use(
 
 storeRouter
   .route("/stores")
-  .get(getStoresController)
-  .post(createStoreController);
+  .get(authenticate, getStoresController)
+  .post(authenticate, createStoreController);
 
 storeRouter
   .route("/stores/:storeId")
-  .get(getStoreByIdController)
-  .patch(updateStoreController)
-  .delete(deleteStoreController);
+  .get(authenticate, getStoreByIdController)
+  .patch(authenticate, updateStoreController)
+  .delete(authenticate, deleteStoreController);
 
 storeRouter
   .route("/:storeId/checkout")

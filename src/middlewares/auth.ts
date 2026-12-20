@@ -5,14 +5,11 @@ import db from "../libs/prisma-client";
 
 export const authenticate = async (req: Request, res: Response, next: NextFunction) => {
   try {
-
-    console.log('[COOKIES]', req.headers.cookie);
-
     const authToken = getCookie('Authorization', req.headers.cookie) || '';
 
     if (!authToken) return res.status(401).json({ status: 'error', message: 'Authentication token missing!' });
 
-    const jwt = verify(authToken, process.env.JWT_SECRET!) as JwtPayload;
+    const jwt = verify(authToken, process.env.JWT_SECRET!, { algorithms: ['HS256'] }) as JwtPayload;
 
     if (jwt && jwt.userId) {
       const existingUser = await db.user.findUnique({ where: { id: jwt.userId } });
