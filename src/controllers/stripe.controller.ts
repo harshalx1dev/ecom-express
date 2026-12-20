@@ -165,6 +165,10 @@ export async function stripeCheckoutController(
       },
     });
 
+    // Return to this store's own storefront path
+    const store = await db.store.findUnique({ where: { id: storeId }, select: { slug: true } });
+    const storePath = store?.slug ? `/${store.slug}` : '';
+
     // --- Stripe Session Creation ---
     const session = await stripe.checkout.sessions.create({
       line_items,
@@ -173,8 +177,8 @@ export async function stripeCheckoutController(
       phone_number_collection: {
         enabled: true,
       },
-      success_url: `${process.env.FRONTEND_STORE_URL}/cart?success=1`,
-      cancel_url: `${process.env.FRONTEND_STORE_URL}/cart?canceled=1`,
+      success_url: `${process.env.FRONTEND_STORE_URL}${storePath}/cart?success=1&order=${order.id}`,
+      cancel_url: `${process.env.FRONTEND_STORE_URL}${storePath}/cart?canceled=1`,
       metadata: {
         orderId: order.id,
       },

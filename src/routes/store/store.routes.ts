@@ -3,6 +3,8 @@ import { authenticate } from "../../middlewares/auth";
 import {
   createStoreController,
   deleteStoreController,
+  getPublicStoreBySlugController,
+  getPublicStoresController,
   getStoreByIdController,
   getStoresController,
   updateStoreController,
@@ -29,6 +31,9 @@ storeRouter.use(
   productRouter,
   sizeRouter
 );
+
+storeRouter.get("/public/stores", getPublicStoresController);
+storeRouter.get("/public/stores/:slug", getPublicStoreBySlugController);
 
 storeRouter
   .route("/stores")
