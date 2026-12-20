@@ -48,9 +48,14 @@ export async function createStoreController(req: Request, res: Response, next: N
     if (!name)
       return res.status(400).json({ status: 'error', message: `Store name is required!` });
 
+    const base = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'store';
+    let slug = base;
+    for (let i = 2; await db.store.findUnique({ where: { slug } }); i++) slug = `${base}-${i}`;
+
     const newStore = await db.store.create({
       data: {
         name,
+        slug,
         userId
       }
     });
