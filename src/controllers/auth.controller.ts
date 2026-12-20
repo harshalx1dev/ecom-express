@@ -2,6 +2,9 @@ import { NextFunction, Request, Response } from "express";
 import db from '../libs/prisma-client';
 import { getUserIdFromToken, hashPassword, setAccessToken, verifyPassword } from '../libs/utils';
 
+// bcrypt hash of a random string, compared against when the email is unknown so both paths cost the same
+const DUMMY_HASH = '$2b$10$iBGNQfO0m2Wa31hx6PIXgOjDvUHZXv3Yt69cUDJYl.LmNWfy00haa';
+
 interface UserSchema {
   name: string;
   email: string;
@@ -49,11 +52,10 @@ export async function loginRouteController(req: Request, res: Response, next: Ne
 
     const existingUser = await db.user.findUnique({ where: { email } });
 
-    if (!existingUser) return res.status(404).json({ status: 'error', message: `User does not exist!` });
+    // Same answer and similar timing for an unknown email and a wrong password (no account enumeration)
+    const isValid = await verifyPassword(password, existingUser?.password ?? DUMMY_HASH);
 
-    const isValid = await verifyPassword(password, existingUser.password);
-
-    if (!isValid) return res.status(401).json({ status: 'error', message: 'Invalid Email ID or Password!' });
+    if (!existingUser || !isValid) return res.status(401).json({ status: 'error', message: 'Invalid Email ID or Password!' });
 
     setAccessToken(existingUser.id, res);
 

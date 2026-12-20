@@ -42,6 +42,24 @@ export async function stripeWebhookController(
 
   const addressString = addressComponents.filter(Boolean).join(", ");
 
+  // An abandoned or expired checkout leaves an unpaid order behind: remove it (paid orders are never touched)
+  if (event.type === "checkout.session.expired") {
+    try {
+      const orderId = session?.metadata?.orderId;
+      if (orderId) {
+        const unpaid = await db.order.findFirst({ where: { id: orderId, isPaid: false }, select: { id: true } });
+        if (unpaid) {
+          await db.$transaction([
+            db.orderItem.deleteMany({ where: { orderId } }),
+            db.order.deleteMany({ where: { id: orderId, isPaid: false } }),
+          ]);
+        }
+      }
+    } catch (dbError) {
+      console.error("DATABASE_EXPIRE_ERROR: ", dbError);
+    }
+  }
+
   if (event.type === "checkout.session.completed") {
     try {
       const orderId = session?.metadata?.orderId;
