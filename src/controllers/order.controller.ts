@@ -81,3 +81,34 @@ export async function getOrdersCountController(req: Request, res: Response, next
     next(error);
   }
 }
+
+// Public: a customer looks up their own order by its (unguessable) id. Phone and address are not returned.
+export async function getOrderLookupController(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { storeId, orderId } = req.params;
+
+    const order = await db.order.findFirst({
+      where: { id: orderId, storeId },
+      select: {
+        id: true,
+        isPaid: true,
+        createdAt: true,
+        orderItems: {
+          select: {
+            id: true,
+            quantity: true,
+            product: { select: { id: true, name: true, price: true, images: true } },
+          },
+        },
+      },
+    });
+
+    if (!order)
+      return res.status(404).json({ status: 'error', message: 'Order not found' });
+
+    return res.status(200).json({ status: 'success', message: 'Order fetched successfully', data: order });
+  } catch (error) {
+    console.error(`[ERROR_GET] [GET_ORDER_LOOKUP_CONTROLLER]`, error);
+    next(error);
+  }
+}
