@@ -19,6 +19,7 @@ model User {
 model Store {
   id         String      @id @default(uuid())
   name       String
+  slug       String?     @unique
   userId     String
   billboards Billboard[] @relation("StoreToBillboard")
   categories Category[]  @relation("StoreToCategory")
@@ -127,4 +128,5 @@ model OrderItem {
   productId String
   product   Product @relation("ProductToOrderItem", fields: [productId], references: [id])
   quantity  Decimal
+  unitPrice Decimal?
 }
