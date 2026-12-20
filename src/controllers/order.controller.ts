@@ -24,6 +24,7 @@ export async function getOrdersController(req: Request, res: Response, next: Nex
       include: {
         orderItems: {
           include: {
+            variant: { include: { size: true, color: true } },
             product: {
               include: {
                 category: true,
@@ -97,6 +98,7 @@ export async function getOrderLookupController(req: Request, res: Response, next
           select: {
             id: true,
             quantity: true,
+            variant: { select: { size: { select: { name: true } }, color: { select: { name: true, value: true } } } },
             product: { select: { id: true, name: true, price: true, images: true } },
           },
         },

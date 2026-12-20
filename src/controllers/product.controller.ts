@@ -15,11 +15,40 @@ async function refsBelongToStore(
   return counts.every((count) => count > 0);
 }
 
+interface VariantInput { sizeId: string; colorId: string; stock: number }
+
+// Validates the variants a client sent: unique size x color pairs of this store, whole non-negative stock.
+async function parseVariants(storeId: string, input: unknown): Promise<{ error: string } | { variants: VariantInput[] }> {
+  if (!Array.isArray(input)) return { error: 'Variants must be a list' };
+  if (input.length > 100) return { error: 'Too many variants' };
+
+  const seen = new Set<string>();
+  const variants: VariantInput[] = [];
+
+  for (const item of input) {
+    const sizeId = typeof item?.sizeId === 'string' ? item.sizeId : '';
+    const colorId = typeof item?.colorId === 'string' ? item.colorId : '';
+    const stock = Number(item?.stock);
+    if (!sizeId || !colorId) return { error: 'Each variant needs a size and a color' };
+    if (!Number.isInteger(stock) || stock < 0 || stock > 100000) return { error: 'Stock must be a whole number of 0 or more' };
+    const key = `${sizeId}:${colorId}`;
+    if (seen.has(key)) return { error: 'Each size and color pair can only appear once' };
+    seen.add(key);
+    if (!(await refsBelongToStore(storeId, { sizeId, colorId })))
+      return { error: 'A variant size or color does not belong to this store' };
+    variants.push({ sizeId, colorId, stock });
+  }
+
+  return { variants };
+}
+
+const variantInclude = { include: { size: true, color: true }, orderBy: { createdAt: 'asc' as const } };
+
 export async function createProductController(req: Request, res: Response, next: NextFunction) {
   try {
     const userId = getUserIdFromToken(req);
     const { storeId } = req.params;
-    const { name, images, price, categoryId, colorId, sizeId, isFeatured, isArchived } = req.body;
+    const { name, images, price, categoryId, colorId, sizeId, isFeatured, isArchived, variants } = req.body;
 
     if (!userId)
       return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -40,8 +69,16 @@ export async function createProductController(req: Request, res: Response, next:
     if (!(await refsBelongToStore(storeId, { categoryId, colorId, sizeId })))
       return res.status(400).json({ status: 'error', message: 'Category, color or size does not belong to this store' });
 
+    let parsedVariants: VariantInput[] = [];
+    if (variants !== undefined) {
+      const parsed = await parseVariants(storeId, variants);
+      if ('error' in parsed) return res.status(400).json({ status: 'error', message: parsed.error });
+      parsedVariants = parsed.variants;
+    }
+
     const newProduct = await db.product.create({
       data: {
+        variants: parsedVariants.length ? { createMany: { data: parsedVariants } } : undefined,
         name,
         images: {
           createMany: { data: images.map((image: { url: string }) => image) },
@@ -84,16 +121,20 @@ export async function getProductsController(req: Request, res: Response, next: N
       where: {
         storeId,
         categoryId: parsedCategoryId,
-        sizeId: parsedSizeId,
-        colorId: parsedColorId,
         isFeatured: parsedIsFeatured,
         isArchived: false,
+        // A product matches a size or color if it is its own or one of its variants
+        AND: [
+          ...(parsedSizeId ? [{ OR: [{ sizeId: parsedSizeId }, { variants: { some: { sizeId: parsedSizeId } } }] }] : []),
+          ...(parsedColorId ? [{ OR: [{ colorId: parsedColorId }, { variants: { some: { colorId: parsedColorId } } }] }] : []),
+        ],
       },
       include: {
         category: true,
         color: true,
         size: true,
         images: true,
+        variants: variantInclude,
       },
       orderBy: { createdAt: "desc" },
     });
@@ -161,7 +202,7 @@ export async function getProductController(req: Request, res: Response, next: Ne
 
     const product = await db.product.findUnique({
       where: { id: productId },
-      include: { category: true, color: true, size: true, images: true },
+      include: { category: true, color: true, size: true, images: true, variants: variantInclude },
     });
 
     if (product) {
@@ -187,7 +228,7 @@ export async function updateProductController(req: Request, res: Response, next:
   try {
     const userId = getUserIdFromToken(req);
     const { storeId, productId } = req.params;
-    const { name, images, price, categoryId, colorId, sizeId, isFeatured, isArchived } = req.body;
+    const { name, images, price, categoryId, colorId, sizeId, isFeatured, isArchived, variants } = req.body;
 
     if (!userId)
       return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -209,8 +250,30 @@ export async function updateProductController(req: Request, res: Response, next:
     if (!(await refsBelongToStore(storeId, { categoryId, colorId, sizeId })))
       return res.status(400).json({ status: 'error', message: 'Category, color or size does not belong to this store' });
 
+    let parsedVariants: VariantInput[] | undefined;
+    if (variants !== undefined) {
+      const parsed = await parseVariants(storeId, variants);
+      if ('error' in parsed) return res.status(400).json({ status: 'error', message: parsed.error });
+      parsedVariants = parsed.variants;
+    }
+
     // Only fields that were sent change; booleans can now be switched off.
-    const updatedProduct = await db.product.update({
+    const updatedProduct = await db.$transaction(async (tx) => {
+    if (parsedVariants) {
+      // Keep existing variants (and their order history) when the size x color pair is unchanged
+      const keep = parsedVariants.map((v) => ({ sizeId: v.sizeId, colorId: v.colorId }));
+      await tx.productVariant.deleteMany({
+        where: { productId, NOT: keep.length ? { OR: keep } : undefined },
+      });
+      for (const v of parsedVariants) {
+        await tx.productVariant.upsert({
+          where: { productId_sizeId_colorId: { productId, sizeId: v.sizeId, colorId: v.colorId } },
+          update: { stock: v.stock },
+          create: { productId, ...v },
+        });
+      }
+    }
+    return tx.product.update({
       where: { id: productId },
       data: {
         name: name ?? undefined,
@@ -225,6 +288,7 @@ export async function updateProductController(req: Request, res: Response, next:
           ? { deleteMany: {}, createMany: { data: images.map((image: { url: string }) => ({ url: image.url })) } }
           : undefined,
       },
+    });
     });
 
     return res.status(200).json({

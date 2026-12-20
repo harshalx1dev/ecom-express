@@ -44,19 +44,29 @@ export async function stripeWebhookController(
 
   if (event.type === "checkout.session.completed") {
     try {
-      await db.order.update({
-        where: {
-          id: session?.metadata?.orderId,
-        },
+      const orderId = session?.metadata?.orderId;
+
+      // Flip unpaid -> paid exactly once, so a re-delivered webhook cannot take stock twice
+      const flipped = await db.order.updateMany({
+        where: { id: orderId, isPaid: false },
         data: {
           isPaid: true,
           address: addressString,
           phone: session?.customer_details?.phone || "",
         },
-        include: {
-          orderItems: true,
-        },
       });
+
+      if (flipped.count) {
+        const items = await db.orderItem.findMany({
+          where: { orderId, variantId: { not: null } },
+          select: { variantId: true, quantity: true },
+        });
+
+        // Paid is paid: stock never goes below zero even if it sold out in the meantime
+        for (const item of items) {
+          await db.$executeRaw`UPDATE "ProductVariant" SET "stock" = GREATEST("stock" - ${Number(item.quantity)}, 0) WHERE "id" = ${item.variantId}`;
+        }
+      }
     } catch (dbError) {
       console.error("DATABASE_UPDATE_ERROR: ", dbError);
     }
@@ -73,6 +83,7 @@ const corsHeaders = {
 
 interface CheckoutItem {
   productId: string;
+  variantId?: string;
   quantity: number;
 }
 
@@ -101,18 +112,25 @@ export async function stripeCheckoutController(
       return res.status(400).json({ message: "Invalid items!" });
     }
 
-    // Validate quantities and merge duplicate product ids
-    const quantityMap: Record<string, number> = {};
+    // Validate quantities and merge duplicate product + variant lines
+    const lines = new Map<string, { productId: string; variantId?: string; quantity: number }>();
 
     for (const item of items) {
       const quantity = Number(item?.quantity);
-      if (typeof item?.productId !== "string" || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
+      if (
+        typeof item?.productId !== "string" ||
+        (item.variantId !== undefined && typeof item.variantId !== "string") ||
+        !Number.isInteger(quantity) || quantity < 1 || quantity > 99
+      ) {
         return res.status(400).json({ message: "Each item needs a product ID and a quantity from 1 to 99!" });
       }
-      quantityMap[item.productId] = (quantityMap[item.productId] || 0) + quantity;
+      const key = `${item.productId}:${item.variantId ?? ""}`;
+      const line = lines.get(key);
+      if (line) line.quantity += quantity;
+      else lines.set(key, { productId: item.productId, variantId: item.variantId, quantity });
     }
 
-    const productIds = Object.keys(quantityMap);
+    const productIds = [...new Set([...lines.values()].map((line) => line.productId))];
 
     // Only products of this store that are not archived can be sold
     const products = await db.product.findMany({
@@ -123,6 +141,7 @@ export async function stripeCheckoutController(
           in: productIds,
         },
       },
+      include: { variants: { include: { size: true, color: true } } },
     });
 
     if (products.length !== productIds.length) {
@@ -130,21 +149,46 @@ export async function stripeCheckoutController(
     }
 
     const line_items: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
+    const orderLines: { productId: string; variantId: string | null; quantity: number; unitPrice: Decimal }[] = [];
+    // Stock needed per variant across every line of this cart
+    const needed = new Map<string, number>();
 
-    products.forEach((prd) => {
+    for (const line of lines.values()) {
+      const prd = products.find((p) => p.id === line.productId)!;
+      let variantLabel = "";
+      let variantId: string | null = null;
+
+      if (prd.variants.length) {
+        // A product with variants can only be bought as one of them
+        const variant = prd.variants.find((v) => v.id === line.variantId);
+        if (!variant) return res.status(400).json({ message: `Choose a size and color for ${prd.name}.` });
+        const total = (needed.get(variant.id) ?? 0) + line.quantity;
+        if (total > variant.stock)
+          return res.status(409).json({
+            message: variant.stock > 0
+              ? `Only ${variant.stock} left of ${prd.name} (${variant.size.name}, ${variant.color.name}).`
+              : `${prd.name} (${variant.size.name}, ${variant.color.name}) is out of stock.`,
+          });
+        needed.set(variant.id, total);
+        variantId = variant.id;
+        variantLabel = ` (${variant.size.name}, ${variant.color.name})`;
+      } else if (line.variantId) {
+        return res.status(400).json({ message: "Some products are unavailable!" });
+      }
+
       const priceInNumber = (prd.price as unknown as Decimal).toNumber();
-
+      orderLines.push({ productId: prd.id, variantId, quantity: line.quantity, unitPrice: prd.price });
       line_items.push({
-        quantity: quantityMap[prd.id],
+        quantity: line.quantity,
         price_data: {
           currency: "USD",
           product_data: {
-            name: prd.name,
+            name: `${prd.name}${variantLabel}`,
           },
           unit_amount: Math.round(priceInNumber * 100),
         },
       });
-    });
+    }
 
     // --- Order Creation ---
     const order = await db.order.create({
@@ -152,14 +196,11 @@ export async function stripeCheckoutController(
         storeId,
         isPaid: false,
         orderItems: {
-          create: productIds.map((productId: string) => ({
-            quantity: Number(quantityMap[productId]),
-            unitPrice: products.find((p) => p.id === productId)!.price,
-            product: {
-              connect: {
-                id: productId,
-              },
-            },
+          create: orderLines.map((line) => ({
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            product: { connect: { id: line.productId } },
+            ...(line.variantId ? { variant: { connect: { id: line.variantId } } } : {}),
           })),
         },
       },

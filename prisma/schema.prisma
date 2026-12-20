@@ -57,47 +57,68 @@ model Category {
 }
 
 model Size {
-  id         String    @id @default(uuid())
+  id         String           @id @default(uuid())
   storeId    String
-  store      Store     @relation("StoreToSize", fields: [storeId], references: [id])
+  store      Store            @relation("StoreToSize", fields: [storeId], references: [id])
   categoryId String?
-  category   Category? @relation("CategoryToSize", fields: [categoryId], references: [id])
-  products   Product[] @relation("SizeToProduct")
+  category   Category?        @relation("CategoryToSize", fields: [categoryId], references: [id])
+  products   Product[]        @relation("SizeToProduct")
+  variants   ProductVariant[] @relation("SizeToVariant")
   name       String
   value      String
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
 }
 
 model Color {
-  id        String    @id @default(uuid())
+  id        String           @id @default(uuid())
   storeId   String
-  store     Store     @relation("StoreToColor", fields: [storeId], references: [id])
-  products  Product[] @relation("ColorToProduct")
+  store     Store            @relation("StoreToColor", fields: [storeId], references: [id])
+  products  Product[]        @relation("ColorToProduct")
+  variants  ProductVariant[] @relation("ColorToVariant")
   name      String
   value     String
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
 }
 
 model Product {
-  id         String      @id @default(uuid())
+  id         String           @id @default(uuid())
   storeId    String
-  store      Store       @relation("StoreToProduct", fields: [storeId], references: [id])
+  store      Store            @relation("StoreToProduct", fields: [storeId], references: [id])
   categoryId String
-  category   Category    @relation("CategoryToProduct", fields: [categoryId], references: [id])
-  images     Image[]     @relation("ProductToImage")
+  category   Category         @relation("CategoryToProduct", fields: [categoryId], references: [id])
+  images     Image[]          @relation("ProductToImage")
   name       String
   price      Decimal
-  isFeatured Boolean     @default(false)
-  isArchived Boolean     @default(false)
+  isFeatured Boolean          @default(false)
+  isArchived Boolean          @default(false)
   sizeId     String
-  size       Size        @relation("SizeToProduct", fields: [sizeId], references: [id])
+  size       Size             @relation("SizeToProduct", fields: [sizeId], references: [id])
   colorId    String
-  color      Color       @relation("ColorToProduct", fields: [colorId], references: [id])
-  orderItems OrderItem[] @relation("ProductToOrderItem")
+  color      Color            @relation("ColorToProduct", fields: [colorId], references: [id])
+  orderItems OrderItem[]      @relation("ProductToOrderItem")
+  variants   ProductVariant[] @relation("ProductToVariant")
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+}
+
+// One purchasable size x color combination of a product, with its own stock.
+// A product with no variants keeps selling as before (its own size/color, no stock tracking).
+model ProductVariant {
+  id         String      @id @default(uuid())
+  productId  String
+  product    Product     @relation("ProductToVariant", fields: [productId], references: [id], onDelete: Cascade)
+  sizeId     String
+  size       Size        @relation("SizeToVariant", fields: [sizeId], references: [id])
+  colorId    String
+  color      Color       @relation("ColorToVariant", fields: [colorId], references: [id])
+  stock      Int         @default(0)
+  orderItems OrderItem[] @relation("VariantToOrderItem")
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
+
+  @@unique([productId, sizeId, colorId])
 }
 
 model Image {
@@ -122,11 +143,13 @@ model Order {
 }
 
 model OrderItem {
-  id        String  @id @default(uuid())
+  id        String          @id @default(uuid())
   orderId   String
-  order     Order   @relation("OrderToOrderItem", fields: [orderId], references: [id])
+  order     Order           @relation("OrderToOrderItem", fields: [orderId], references: [id])
   productId String
-  product   Product @relation("ProductToOrderItem", fields: [productId], references: [id])
+  product   Product         @relation("ProductToOrderItem", fields: [productId], references: [id])
   quantity  Decimal
   unitPrice Decimal?
+  variantId String?
+  variant   ProductVariant? @relation("VariantToOrderItem", fields: [variantId], references: [id], onDelete: SetNull)
 }
