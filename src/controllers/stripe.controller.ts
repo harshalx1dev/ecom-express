@@ -154,7 +154,6 @@ export async function stripeCheckoutController(
         orderItems: {
           create: productIds.map((productId: string) => ({
             quantity: Number(quantityMap[productId]),
-            unitPrice: products.find((p) => p.id === productId)!.price,
             product: {
               connect: {
                 id: productId,
