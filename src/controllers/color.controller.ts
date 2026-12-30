@@ -191,6 +191,12 @@ export async function deleteColorController(req: Request, res: Response, next: N
       return res.status(404).json({ status: 'error', message: 'Color does not exist!' });
     }
 
+    const products = await db.product.count({ where: { OR: [{ colorId }, { variants: { some: { colorId } } }] } });
+
+    if (products) {
+      return res.status(409).json({ status: 'error', message: `This color is used by ${products} product(s). Remove it from them first.` });
+    }
+
     const deletedColor = await db.color.delete({
       where: { id: colorId, storeId },
     });

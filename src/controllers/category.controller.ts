@@ -201,6 +201,16 @@ export async function deleteCategoryController(req: Request, res: Response, next
       return res.status(404).json({ status: 'error', message: 'Category does not exist!' });
     }
 
+    // The database would silently detach sizes (their category is optional), so check them here too
+    const [products, sizes] = await Promise.all([
+      db.product.count({ where: { categoryId } }),
+      db.size.count({ where: { categoryId } }),
+    ]);
+
+    if (products || sizes) {
+      return res.status(409).json({ status: 'error', message: `This category is used by ${products} product(s) and ${sizes} size(s). Move them to another category or delete them first.` });
+    }
+
     const deletedCategory = await db.category.delete({
       where: { id: categoryId, storeId },
     });

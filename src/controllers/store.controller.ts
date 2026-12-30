@@ -127,6 +127,10 @@ export async function deleteStoreController(req: Request, res: Response, next: N
 
     return res.status(200).json({ status: 'success', message: `Store deleted successfully!`, data: deletedStore })
   } catch (error) {
+    // Nothing cascades from a store: the database refuses while anything still belongs to it
+    if ((error as { code?: string }).code === 'P2003')
+      return res.status(409).json({ status: 'error', message: 'This store still has billboards, categories, sizes, colors, products or orders, so it cannot be deleted.' });
+
     console.error(`[ERROR_DELETE] [DELETE_STORE_CONTROLLER]`, error);
     next(error);
   }

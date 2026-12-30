@@ -175,6 +175,12 @@ export async function deleteBillboardController(req: Request, res: Response, nex
       return res.status(404).json({ status: 'error', message: 'Billboard does not exist!' });
     }
 
+    const categories = await db.category.count({ where: { billboardId } });
+
+    if (categories) {
+      return res.status(409).json({ status: 'error', message: `This billboard is used by ${categories} ${categories === 1 ? 'category' : 'categories'}. Move them to another billboard or delete them first.` });
+    }
+
     const deletedBillboard = await db.billboard.delete({ where: { id: billboardId, storeId } });
 
     return res.status(200).json({

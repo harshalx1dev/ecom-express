@@ -339,6 +339,10 @@ export async function deleteProductController(req: Request, res: Response, next:
     if (!currentProduct)
       return res.status(404).json({ status: 'error', message: 'Product does not exist!' });
 
+    // Order history must stay intact: a product that was ever ordered can only be archived
+    if (await db.orderItem.count({ where: { productId } }))
+      return res.status(409).json({ status: 'error', message: 'This product appears in orders, so it cannot be deleted. Archive it instead to hide it from the store.' });
+
     const deletedProduct = await db.product.delete({
       where: { id: productId, storeId },
     });
