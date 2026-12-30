@@ -119,12 +119,16 @@ export async function getProductsController(req: Request, res: Response, next: N
   try {
     const { storeId } = req.params;
     const { categoryId, sizeId, colorId, isFeatured } = req.query;
+    // ?includeArchived=true is for the store's owner; everyone else gets the public list
+    const includeArchived = req.query.includeArchived === 'true';
 
     const currentStore = await db.store.findUnique({ where: { id: storeId } });
 
-    if (!currentStore) {
+    if (!currentStore || (includeArchived && currentStore.userId !== getUserIdFromToken(req))) {
       return res.status(404).json({ status: 'error', message: 'Store does not exist!' });
     }
+
+    if (includeArchived) res.set('Cache-Control', 'private, no-store');
 
     const parsedCategoryId = categoryId ? String(categoryId) : undefined;
     const parsedSizeId = sizeId ? String(sizeId) : undefined;
@@ -136,7 +140,7 @@ export async function getProductsController(req: Request, res: Response, next: N
         storeId,
         categoryId: parsedCategoryId,
         isFeatured: parsedIsFeatured,
-        isArchived: false,
+        isArchived: includeArchived ? undefined : false,
         // A product matches a size or color if it is its own or one of its variants
         AND: [
           ...(parsedSizeId ? [{ OR: [{ sizeId: parsedSizeId }, { variants: { some: { sizeId: parsedSizeId } } }] }] : []),
