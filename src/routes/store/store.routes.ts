@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { authenticate } from "../../middlewares/auth";
+import { checkoutRateLimit } from "../../middlewares/rate-limit";
 import {
   createStoreController,
   deleteStoreController,
@@ -48,7 +49,7 @@ storeRouter
 
 storeRouter
   .route("/:storeId/checkout")
-  .post(stripeCheckoutController)
+  .post(checkoutRateLimit, stripeCheckoutController)
   .options(optionsCheckoutController);
 
 export default storeRouter;

@@ -153,3 +153,12 @@ model OrderItem {
   variantId String?
   variant   ProductVariant? @relation("VariantToOrderItem", fields: [variantId], references: [id], onDelete: SetNull)
 }
+
+// Fixed-window request counters for rate limiting (serverless instances share no memory). Written with raw SQL.
+model RateLimit {
+  key       String   @id
+  count     Int      @default(0)
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
