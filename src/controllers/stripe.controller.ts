@@ -116,7 +116,7 @@ export async function stripeCheckoutController(
 ) {
   try {
     const { storeId } = req.params;
-    const { items }: { items: CheckoutItem[] } = req.body;
+    const { items }: { items: CheckoutItem[] } = req.body ?? {};
 
     if (!storeId) {
       return res.status(400).json({ message: "Store ID is required!" });

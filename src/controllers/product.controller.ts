@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import db from "../libs/prisma-client";
 import { getUserIdFromToken } from "../libs/utils";
+import { checkFlags, checkImages, checkPrice, checkText, LIMIT } from "../libs/validate";
 
 // Category, color and size ids sent by a client must belong to the store being edited.
 async function refsBelongToStore(
@@ -17,6 +18,16 @@ async function refsBelongToStore(
 
 interface VariantInput { sizeId: string; colorId: string; stock: number }
 
+// Types and ranges of the product fields that were sent. Runs before any id reaches a query.
+function checkProduct(body: Record<string, unknown>) {
+  return (
+    checkText({ Name: [body.name, LIMIT.name], Category: [body.categoryId, LIMIT.id], Color: [body.colorId, LIMIT.id], Size: [body.sizeId, LIMIT.id] }) ??
+    checkPrice(body.price) ??
+    checkImages(body.images) ??
+    checkFlags({ isFeatured: body.isFeatured, isArchived: body.isArchived })
+  );
+}
+
 // Validates the variants a client sent: unique size x color pairs of this store, whole non-negative stock.
 async function parseVariants(storeId: string, input: unknown): Promise<{ error: string } | { variants: VariantInput[] }> {
   if (!Array.isArray(input)) return { error: 'Variants must be a list' };
@@ -26,8 +37,8 @@ async function parseVariants(storeId: string, input: unknown): Promise<{ error: 
   const variants: VariantInput[] = [];
 
   for (const item of input) {
-    const sizeId = typeof item?.sizeId === 'string' ? item.sizeId : '';
-    const colorId = typeof item?.colorId === 'string' ? item.colorId : '';
+    const sizeId = typeof item?.sizeId === 'string' && item.sizeId.length <= LIMIT.id ? item.sizeId : '';
+    const colorId = typeof item?.colorId === 'string' && item.colorId.length <= LIMIT.id ? item.colorId : '';
     const stock = Number(item?.stock);
     if (!sizeId || !colorId) return { error: 'Each variant needs a size and a color' };
     if (!Number.isInteger(stock) || stock < 0 || stock > 100000) return { error: 'Stock must be a whole number of 0 or more' };
@@ -48,7 +59,7 @@ export async function createProductController(req: Request, res: Response, next:
   try {
     const userId = getUserIdFromToken(req);
     const { storeId } = req.params;
-    const { name, images, price, categoryId, colorId, sizeId, isFeatured, isArchived, variants } = req.body;
+    const { name, images, price, categoryId, colorId, sizeId, isFeatured, isArchived, variants } = req.body ?? {};
 
     if (!userId)
       return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -59,6 +70,9 @@ export async function createProductController(req: Request, res: Response, next:
 
     if (!currentStore)
       return res.status(404).json({ status: 'error', message: 'Store does not exist!' });
+
+    const invalid = checkProduct(req.body ?? {});
+    if (invalid) return res.status(400).json({ status: 'error', message: invalid });
 
     if (!name) return res.status(400).json({ status: 'error', message: 'Name is required' });
     if (!price) return res.status(400).json({ status: 'error', message: 'Price is required' });
@@ -81,14 +95,14 @@ export async function createProductController(req: Request, res: Response, next:
         variants: parsedVariants.length ? { createMany: { data: parsedVariants } } : undefined,
         name,
         images: {
-          createMany: { data: images.map((image: { url: string }) => image) },
+          createMany: { data: images.map((image: { url: string }) => ({ url: image.url })) },
         },
-        price,
+        price: Number(price),
         categoryId,
         colorId,
         sizeId,
-        isFeatured,
-        isArchived,
+        isFeatured: isFeatured ?? undefined,
+        isArchived: isArchived ?? undefined,
         storeId,
       },
     });
@@ -228,7 +242,7 @@ export async function updateProductController(req: Request, res: Response, next:
   try {
     const userId = getUserIdFromToken(req);
     const { storeId, productId } = req.params;
-    const { name, images, price, categoryId, colorId, sizeId, isFeatured, isArchived, variants } = req.body;
+    const { name, images, price, categoryId, colorId, sizeId, isFeatured, isArchived, variants } = req.body ?? {};
 
     if (!userId)
       return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -243,10 +257,12 @@ export async function updateProductController(req: Request, res: Response, next:
     if (!currentProduct)
       return res.status(404).json({ status: 'error', message: 'Product does not exist!' });
 
-    if (name !== undefined && !String(name).trim())
+    const invalid = checkProduct(req.body ?? {});
+    if (invalid)
+      return res.status(400).json({ status: 'error', message: invalid });
+
+    if (name !== undefined && name !== null && !name.trim())
       return res.status(400).json({ status: 'error', message: 'Name cannot be empty' });
-    if (images !== undefined && (!Array.isArray(images) || !images.length))
-      return res.status(400).json({ status: 'error', message: 'At least one image is required' });
     if (!(await refsBelongToStore(storeId, { categoryId, colorId, sizeId })))
       return res.status(400).json({ status: 'error', message: 'Category, color or size does not belong to this store' });
 
@@ -277,10 +293,10 @@ export async function updateProductController(req: Request, res: Response, next:
       where: { id: productId },
       data: {
         name: name ?? undefined,
-        price: price ?? undefined,
-        categoryId: categoryId ?? undefined,
-        colorId: colorId ?? undefined,
-        sizeId: sizeId ?? undefined,
+        price: price === undefined || price === null ? undefined : Number(price),
+        categoryId: categoryId || undefined,
+        colorId: colorId || undefined,
+        sizeId: sizeId || undefined,
         isFeatured: typeof isFeatured === 'boolean' ? isFeatured : undefined,
         isArchived: typeof isArchived === 'boolean' ? isArchived : undefined,
         // Replace the image set instead of appending a duplicate on every save

@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import db from '../libs/prisma-client';
 import { getUserIdFromToken, hashPassword, setAccessToken, verifyPassword } from '../libs/utils';
+import { checkText, LIMIT } from '../libs/validate';
 
 // bcrypt hash of a random string, compared against when the email is unknown so both paths cost the same
 const DUMMY_HASH = '$2b$10$iBGNQfO0m2Wa31hx6PIXgOjDvUHZXv3Yt69cUDJYl.LmNWfy00haa';
@@ -14,7 +15,10 @@ interface UserSchema {
 export async function registerRouteController(req: Request, res: Response, next: NextFunction) {
 
   try {
-    const { email, name, password }: UserSchema = req.body;
+    const { email, name, password }: UserSchema = req.body ?? {};
+
+    const invalid = checkText({ Name: [name, LIMIT.name], Email: [email, LIMIT.email], Password: [password, LIMIT.password] });
+    if (invalid) return res.status(400).json({ status: 'error', message: invalid });
 
     if (!name || !email || !password) return res.status(400).json({ status: 'error', message: `Bad Request: The following field(s) are mandatory - ${!name && `Name, `}${!email && 'Email, '}${!password && `Password, `}`.trim().replace(/,$/gi, ''), });
 
@@ -46,7 +50,10 @@ export async function registerRouteController(req: Request, res: Response, next:
 export async function loginRouteController(req: Request, res: Response, next: NextFunction) {
 
   try {
-    const { email, password }: UserSchema = req.body;
+    const { email, password }: UserSchema = req.body ?? {};
+
+    const invalid = checkText({ Email: [email, LIMIT.email], Password: [password, LIMIT.password] });
+    if (invalid) return res.status(400).json({ status: 'error', message: invalid });
 
     if (!email || !password) return res.status(400).json({ status: 'error', message: `Bad Request: The following field(s) are mandatory - ${!email && 'Email, '}${!password && `Password, `}`.trim().replace(/,$/gi, ''), });
 

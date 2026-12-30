@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { getUserIdFromToken } from "../libs/utils";
 import db from "../libs/prisma-client";
+import { checkText, LIMIT } from "../libs/validate";
 
 export async function getStoresController(req: Request, res: Response, next: NextFunction) {
   try {
@@ -43,7 +44,11 @@ export async function createStoreController(req: Request, res: Response, next: N
     if (!userId)
       return res.status(401).json({ status: 'error', message: `Unauthorized` });
 
-    const { name } = req.body;
+    const { name } = req.body ?? {};
+
+    const invalid = checkText({ 'Store name': [name, LIMIT.name] });
+    if (invalid)
+      return res.status(400).json({ status: 'error', message: invalid });
 
     if (!name)
       return res.status(400).json({ status: 'error', message: `Store name is required!` });
@@ -80,7 +85,11 @@ export async function updateStoreController(req: Request, res: Response, next: N
     if (!currentStore)
       return res.status(404).json({ status: 'error', message: `Store not found!` });
 
-    const { name } = req.body;
+    const { name } = req.body ?? {};
+
+    const invalid = checkText({ 'Store name': [name, LIMIT.name] });
+    if (invalid)
+      return res.status(400).json({ status: 'error', message: invalid });
 
     if (!name)
       return res.status(400).json({ status: 'error', message: `Store name is required!` });

@@ -1,12 +1,13 @@
 import { Request, Response, NextFunction } from "express";
 import { getUserIdFromToken } from "../libs/utils";
 import db from "../libs/prisma-client";
+import { checkText, LIMIT } from "../libs/validate";
 
 export async function createCategoryController(req: Request, res: Response, next: NextFunction) {
   try {
     const userId = getUserIdFromToken(req);
     const { storeId } = req.params;
-    const { name, billboardId } = req.body;
+    const { name, billboardId } = req.body ?? {};
 
     if (!userId) {
       return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -18,6 +19,12 @@ export async function createCategoryController(req: Request, res: Response, next
 
     if (!currentStore) {
       return res.status(404).json({ status: 'error', message: 'Store does not exist!' });
+    }
+
+    const invalid = checkText({ Name: [name, LIMIT.name], Billboard: [billboardId, LIMIT.id] });
+
+    if (invalid) {
+      return res.status(400).json({ status: 'error', message: invalid });
     }
 
     if (!name) {
@@ -114,7 +121,7 @@ export async function updateCategoryController(req: Request, res: Response, next
   try {
     const userId = getUserIdFromToken(req);
     const { categoryId, storeId } = req.params;
-    const { name, billboardId } = req.body;
+    const { name, billboardId } = req.body ?? {};
 
     if (!userId) {
       return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -134,6 +141,12 @@ export async function updateCategoryController(req: Request, res: Response, next
 
     if (!currentCategory) {
       return res.status(404).json({ status: 'error', message: 'Category does not exist!' });
+    }
+
+    const invalid = checkText({ Name: [name, LIMIT.name], Billboard: [billboardId, LIMIT.id] });
+
+    if (invalid) {
+      return res.status(400).json({ status: 'error', message: invalid });
     }
 
     if (!name && !billboardId) {

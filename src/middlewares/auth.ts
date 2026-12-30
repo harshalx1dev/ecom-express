@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from "express";
-import { verify, JwtPayload, TokenExpiredError } from "jsonwebtoken";
+import { verify, JwtPayload, JsonWebTokenError, TokenExpiredError } from "jsonwebtoken";
 import { getCookie } from "../libs/utils";
 import db from "../libs/prisma-client";
 
@@ -22,6 +22,8 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
   } catch (error) {
     if (error instanceof TokenExpiredError) {
       return res.status(401).json({ status: 'error', message: 'Session Expired! Please login again!' })
+    } else if (error instanceof JsonWebTokenError) {
+      return res.status(401).json({ status: 'error', message: 'Invalid Token!' });
     } else {
       console.error('[ERROR] [AUTHENTICATION_ERROR]', error);
       next(error);

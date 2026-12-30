@@ -1,12 +1,13 @@
 import { NextFunction, Request, Response } from "express";
 import { getUserIdFromToken } from "../libs/utils";
 import db from "../libs/prisma-client";
+import { checkText, LIMIT } from "../libs/validate";
 
 export async function createSizeController(req: Request, res: Response, next: NextFunction) {
   try {
     const userId = getUserIdFromToken(req);
     const { storeId } = req.params;
-    const { name, value, categoryId } = req.body;
+    const { name, value, categoryId } = req.body ?? {};
 
     if (!userId)
       return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -17,6 +18,10 @@ export async function createSizeController(req: Request, res: Response, next: Ne
 
     if (!currentStore)
       return res.status(404).json({ status: 'error', message: 'Store does not exist!' });
+
+    const invalid = checkText({ Name: [name, LIMIT.name], Value: [value, LIMIT.value], Category: [categoryId, LIMIT.id] });
+    if (invalid)
+      return res.status(400).json({ status: 'error', message: invalid });
 
     if (!name)
       return res.status(400).json({ status: 'error', message: 'Name is required' });
@@ -95,7 +100,7 @@ export async function updateSizeController(req: Request, res: Response, next: Ne
   try {
     const userId = getUserIdFromToken(req);
     const { sizeId, storeId } = req.params;
-    const { name, value, categoryId } = req.body;
+    const { name, value, categoryId } = req.body ?? {};
 
     if (!userId)
       return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -113,6 +118,10 @@ export async function updateSizeController(req: Request, res: Response, next: Ne
 
     if (!currentSize)
       return res.status(404).json({ status: 'error', message: 'Size does not exist!' });
+
+    const invalid = checkText({ Name: [name, LIMIT.name], Value: [value, LIMIT.value], Category: [categoryId, LIMIT.id] });
+    if (invalid)
+      return res.status(400).json({ status: 'error', message: invalid });
 
     if (!name && !value && !categoryId)
       return res.status(400).json({ status: 'error', message: 'Either name, value, or categoryId is required' });

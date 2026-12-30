@@ -1,12 +1,13 @@
 import { Request, Response, NextFunction } from "express";
 import { getUserIdFromToken } from "../libs/utils";
 import db from "../libs/prisma-client";
+import { checkText, LIMIT } from "../libs/validate";
 
 export async function createColorController(req: Request, res: Response, next: NextFunction) {
   try {
     const userId = getUserIdFromToken(req);
     const { storeId } = req.params;
-    const { name, value } = req.body;
+    const { name, value } = req.body ?? {};
 
     if (!userId) {
       return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -18,6 +19,12 @@ export async function createColorController(req: Request, res: Response, next: N
 
     if (!currentStore) {
       return res.status(404).json({ status: 'error', message: 'Store does not exist!' });
+    }
+
+    const invalid = checkText({ Name: [name, LIMIT.name], Value: [value, LIMIT.value] });
+
+    if (invalid) {
+      return res.status(400).json({ status: 'error', message: invalid });
     }
 
     if (!name) {
@@ -108,7 +115,7 @@ export async function updateColorController(req: Request, res: Response, next: N
   try {
     const userId = getUserIdFromToken(req);
     const { colorId, storeId } = req.params;
-    const { name, value } = req.body;
+    const { name, value } = req.body ?? {};
 
     if (!userId) {
       return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -128,6 +135,12 @@ export async function updateColorController(req: Request, res: Response, next: N
 
     if (!currentColor) {
       return res.status(404).json({ status: 'error', message: 'Color does not exist!' });
+    }
+
+    const invalid = checkText({ Name: [name, LIMIT.name], Value: [value, LIMIT.value] });
+
+    if (invalid) {
+      return res.status(400).json({ status: 'error', message: invalid });
     }
 
     if (!name && !value) {

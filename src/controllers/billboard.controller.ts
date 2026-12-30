@@ -1,12 +1,13 @@
 import { NextFunction, Request, Response } from "express";
 import { getUserIdFromToken } from "../libs/utils";
 import db from "../libs/prisma-client";
+import { checkText, LIMIT } from "../libs/validate";
 
 export async function createBillboardController(req: Request, res: Response, next: NextFunction) {
   try {
     const userId = getUserIdFromToken(req);
     const { storeId } = req.params;
-    const { label, imageUrl, labelColor = '#000000' } = req.body;
+    const { label, imageUrl, labelColor = '#000000' } = req.body ?? {};
 
     if (!userId) {
       return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -16,6 +17,12 @@ export async function createBillboardController(req: Request, res: Response, nex
 
     if (!currentStore) {
       return res.status(404).json({ status: 'error', message: 'Store does not exist!' });
+    }
+
+    const invalid = checkText({ Label: [label, LIMIT.label], 'Image URL': [imageUrl, LIMIT.url], 'Label color': [labelColor, LIMIT.value] });
+
+    if (invalid) {
+      return res.status(400).json({ status: 'error', message: invalid });
     }
 
     if (!label) {
@@ -96,7 +103,7 @@ export async function updateBillboardController(req: Request, res: Response, nex
   try {
     const userId = getUserIdFromToken(req);
     const { billboardId, storeId } = req.params;
-    const { label, imageUrl, labelColor } = req.body;
+    const { label, imageUrl, labelColor } = req.body ?? {};
 
     if (!userId) {
       return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -112,6 +119,12 @@ export async function updateBillboardController(req: Request, res: Response, nex
 
     if (!currentBillboard) {
       return res.status(404).json({ status: 'error', message: 'Billboard does not exist!' });
+    }
+
+    const invalid = checkText({ Label: [label, LIMIT.label], 'Image URL': [imageUrl, LIMIT.url], 'Label color': [labelColor, LIMIT.value] });
+
+    if (invalid) {
+      return res.status(400).json({ status: 'error', message: invalid });
     }
 
     if (!label && !imageUrl && !labelColor) {
