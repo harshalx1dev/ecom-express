@@ -4,6 +4,7 @@ import { configDotenv } from 'dotenv';
 import authRouter from "./routes/auth.routes";
 import storeRouter from "./routes/store/store.routes";
 import webhookRouter from "./routes/webhook.routes";
+import cloudinaryRouter from "./routes/cloudinary.routes";
 
 configDotenv();
 
@@ -30,6 +31,9 @@ app.use(express.json());
 
 // Auth Route
 app.use('/api/auth', authRouter);
+
+// Signed image uploads
+app.use('/api/cloudinary', cloudinaryRouter);
 
 // Store Route
 app.use('/api', storeRouter);
