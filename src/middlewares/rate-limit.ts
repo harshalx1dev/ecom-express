@@ -83,3 +83,5 @@ export const registerRateLimit = rateLimit({ name: 'register-ip', limit: 10, win
 
 // Generous: several shoppers can share one address (offices, mobile carriers)
 export const checkoutRateLimit = rateLimit({ name: 'checkout-ip', limit: 30, windowSeconds: 10 * 60, subject: clientIp });
+
+export const starterRateLimit = rateLimit({ name: 'starter-ip', limit: 10, windowSeconds: 60 * 60, subject: clientIp });

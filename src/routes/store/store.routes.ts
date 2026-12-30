@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { authenticate } from "../../middlewares/auth";
-import { checkoutRateLimit } from "../../middlewares/rate-limit";
+import { checkoutRateLimit, starterRateLimit } from "../../middlewares/rate-limit";
+import { createStarterController, getStarterController } from "../../controllers/starter.controller";
 import {
   createStoreController,
   deleteStoreController,
@@ -46,6 +47,11 @@ storeRouter
   .get(authenticate, getStoreByIdController)
   .patch(authenticate, updateStoreController)
   .delete(authenticate, deleteStoreController);
+
+storeRouter
+  .route("/:storeId/starter")
+  .get(authenticate, getStarterController)
+  .post(authenticate, starterRateLimit, createStarterController);
 
 storeRouter
   .route("/:storeId/checkout")
